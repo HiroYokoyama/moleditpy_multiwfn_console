@@ -1,10 +1,9 @@
 # Licensing and independently developed plugins
 
-The first-party source code in **moleditpy-plugin-template** is licensed under the GNU Lesser
+The first-party source code in **moleditpy_multiwfn_wrapper** is licensed under the GNU Lesser
 General Public License, version 3 or (at your option) any later version
 (LGPL-3.0-or-later). `LICENSE` contains LGPLv3's additional permissions;
-`COPYING` contains the incorporated GPLv3 terms. Earlier releases retain their
-original licenses.
+`COPYING` contains the incorporated GPLv3 terms.
 
 Copyright: Hiromichi Yokoyama / HiroYokoyama and the contributors identified in
 the existing copyright notices. Retain those notices, `LICENSE`, `COPYING`, and
