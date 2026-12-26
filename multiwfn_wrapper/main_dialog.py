@@ -50,6 +50,7 @@ STATUS_TEXT = {
     "crash": "crashed",
 }
 ROLE = Qt.ItemDataRole.UserRole
+WINDOW_HINT_S = 3
 
 
 class MultiwfnDialog(QDialog):
@@ -101,7 +102,10 @@ class MultiwfnDialog(QDialog):
 
         options = QHBoxLayout()
         self.silent_check = QCheckBox("Suppress Multiwfn's own windows")
-        self.silent_check.setToolTip("Starts Multiwfn with -silent.")
+        self.silent_check.setToolTip(
+            "Starts Multiwfn with -silent. When off, Multiwfn may open its own windows and waits "
+            "until you leave them with their RETURN button. MoleditPy stays usable meanwhile."
+        )
         self.threads_spin = QSpinBox()
         self.threads_spin.setRange(0, 512)
         self.threads_spin.setSpecialValueText("settings.ini")
@@ -625,7 +629,11 @@ class MultiwfnDialog(QDialog):
     def _tick(self) -> None:
         self._refresh_outputs()
         silent = int(time.monotonic() - self._last_output)
-        self.output_note.setText(f"Running; last console output {silent} s ago.")
+        note = f"Running; last console output {silent} s ago."
+        if silent >= WINDOW_HINT_S and "-silent" not in self.session.args:
+            if self.session.current_menu() is None:
+                note += " If a Multiwfn window is open, leave it with its RETURN button; X ends Multiwfn."
+        self.output_note.setText(note)
 
     # -- recipes ------------------------------------------------------------
 

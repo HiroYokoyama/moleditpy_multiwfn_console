@@ -162,3 +162,13 @@ def test_open_goes_through_the_host():
     assert not plugin.can_open(host, "a.txt")
     plugin.open_in_app(host, "a.cub")
     assert calls == ["a.cub"]
+
+
+@pytest.mark.parametrize("silent", [True, False])
+def test_window_hint(qapp, dialog, silent):
+    dialog.silent_check.setChecked(silent)
+    dialog.run_item(option(dialog.tree.invisibleRootItem(), "Hang"))
+    wait(qapp, lambda: dialog.steps)
+    dialog._last_output -= 10
+    dialog._tick()
+    assert ("RETURN button" in dialog.output_note.text()) is not silent

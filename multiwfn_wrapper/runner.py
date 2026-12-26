@@ -248,6 +248,7 @@ class Session(QObject):
     def __init__(self, command, input_path: str, run_dir: str, args=(), parent=None):
         super().__init__(parent)
         self.run_dir = run_dir
+        self.args = list(args)
         self.input_name = safe_input_name(input_path)
         self.steps: List[Dict[str, str]] = []
         self._pending: deque = deque()

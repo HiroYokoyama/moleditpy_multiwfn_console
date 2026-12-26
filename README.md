@@ -1,10 +1,22 @@
 # Multiwfn Wrapper
 
-[![MoleditPy](https://img.shields.io/badge/MoleditPy-5.x-3577F7)](https://github.com/HiroYokoyama/python_molecular_editor)
+[![MoleditPy](https://img.shields.io/badge/MoleditPy->=5.0.0-3577F7)](https://github.com/HiroYokoyama/python_molecular_editor)
+[![CI](https://github.com/HiroYokoyama/moleditpy_multiwfn_wrapper/actions/workflows/test.yml/badge.svg)](https://github.com/HiroYokoyama/moleditpy_multiwfn_wrapper/actions/workflows/test.yml)
+![License](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue)
 
 A [MoleditPy](https://github.com/HiroYokoyama/python_molecular_editor) plugin that drives
 the [Multiwfn](http://sobereva.com/multiwfn) installed on your computer. Multiwfn is not
 included: download it from its web site.
+
+![MoleditPy with the Multiwfn Wrapper: the menu tree, the console and the ELF of benzene](https://raw.githubusercontent.com/HiroYokoyama/moleditpy_multiwfn_wrapper/main/img/multiwfn_wrapper.png)
+
+*Benzene: the electron localization function (ELF) written by Multiwfn and opened in the Cube
+File Viewer plugin, isovalue 0.8.*
+
+## Install
+
+Get it from **Plugin > Plugin Installer** in MoleditPy, or unpack the ZIP of the
+[latest release](https://github.com/HiroYokoyama/moleditpy_multiwfn_wrapper/releases/latest) into `~/.moleditpy/plugins`.
 
 ## Use
 
@@ -25,6 +37,8 @@ included: download it from its web site.
 - Each run has its own folder with a copy of the input file, the output files and
   `multiwfn_console.log`. If Multiwfn crashes, MoleditPy keeps running and these files stay;
   they may be incomplete.
+- Multiwfn's own windows are suppressed. If you allow them, MoleditPy stays usable while one is
+  open. Leave it with its RETURN button: closing it with X ends Multiwfn.
 - Recipes and paths are stored in `settings.json`, which the Plugin Installer keeps when it
   updates the plugin. Menus are not stored.
 
