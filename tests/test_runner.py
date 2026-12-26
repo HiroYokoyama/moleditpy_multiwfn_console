@@ -141,7 +141,13 @@ def test_crash_keeps_log_and_files(qapp, session):
     assert run.events == ["crash"]
     assert list_outputs(run.run_dir, run.input_name) == ["partial.cub"]
     with open(os.path.join(run.run_dir, LOG_NAME), encoding="utf-8") as handle:
-        assert "working" in handle.read()
+        log = handle.read()
+    assert "working" in log
+    assert (
+        "水 molecule.xyz]" in log and "fake_multiwfn.py" in log
+    )  # what was run, on what
+    assert "\n5\n" in log  # what was typed
+    assert "ended unexpectedly" in log
 
 
 def test_stop_a_hang(qapp, session):

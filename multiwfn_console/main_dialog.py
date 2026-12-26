@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 
 from .citations import CitationCollector
 from .menu_parser import version_line
-from .runner import Prober, Session, list_outputs, make_run_dir
+from .runner import LOG_NAME, Prober, Session, list_outputs, make_run_dir
 
 TITLE = "Multiwfn Console"
 INPUT_FILTER = (
@@ -252,10 +252,18 @@ class MultiwfnDialog(QDialog):
         self.open_button = self._button("Open in MoleditPy", self.open_output)
         self.external_button = self._button("Open with System App", self.open_external)
         self.folder_button = self._button("Show Folder", self.open_folder)
+        self.log_button = self._button("Open Log", self.open_log)
+        self.log_button.setToolTip(
+            "Everything sent to and printed by Multiwfn in this run."
+        )
         layout.addWidget(self.output_note)
         layout.addWidget(self.output_list, 1)
-        for button in (self.open_button, self.external_button, self.folder_button):
+        for button in (self.open_button, self.external_button):
             layout.addWidget(button)
+        row = QHBoxLayout()
+        row.addWidget(self.folder_button)
+        row.addWidget(self.log_button)
+        layout.addLayout(row)
         side.addWidget(recipe)
         side.addWidget(outputs)
 
@@ -762,6 +770,12 @@ class MultiwfnDialog(QDialog):
         if self.run_dir:
             QDesktopServices.openUrl(QUrl.fromLocalFile(self.run_dir))
 
+    def open_log(self) -> None:
+        if self.run_dir:
+            QDesktopServices.openUrl(
+                QUrl.fromLocalFile(os.path.join(self.run_dir, LOG_NAME))
+            )
+
     # -- citations ----------------------------------------------------------
 
     def copy_citations(self) -> None:
@@ -797,6 +811,7 @@ class MultiwfnDialog(QDialog):
         self.open_button.setEnabled(bool(path) and self._can_open(path))
         self.external_button.setEnabled(bool(path))
         self.folder_button.setEnabled(bool(self.run_dir))
+        self.log_button.setEnabled(bool(self.run_dir))
         self.guide_button.setEnabled(os.path.isfile(self._citation_guide()))
 
     def reject(self) -> None:  # Esc

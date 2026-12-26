@@ -35,7 +35,7 @@ Get it from **Plugin > Plugin Installer** in MoleditPy, or unpack the ZIP of the
   menu, nothing is sent and you continue by hand.
 - Reading a submenu runs that option briefly in a temporary folder, with the menu timeout.
 - Each run has its own folder with a copy of the input file, the output files and
-  `multiwfn_console.log`. If Multiwfn crashes, MoleditPy keeps running and these files stay;
+  `multiwfn_console.log`, which records the command and everything typed and printed. If Multiwfn crashes, MoleditPy keeps running and these files stay;
   they may be incomplete.
 - Multiwfn's own windows are suppressed. If you allow them, MoleditPy stays usable while one is
   open. Leave it with its RETURN button: closing it with X ends Multiwfn.

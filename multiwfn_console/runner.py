@@ -269,6 +269,11 @@ class Session(QObject):
         self._log = open(
             os.path.join(run_dir, LOG_NAME), "w", encoding="utf-8", newline="\n"
         )
+        self._write_log(
+            f"[Started {datetime.now():%Y-%m-%d %H:%M:%S}]\n"
+            f"[Input: {os.path.abspath(input_path)}]\n"
+            f"[Command: {subprocess.list2cmdline([*command, self.input_name, *args])}]\n\n"
+        )
         self.citations = CitationCollector()
         self._write_citations()
         self._process = QProcess(self)
@@ -433,6 +438,6 @@ class Session(QObject):
         self._pending.clear()
         self._quiet.stop()
         self._mismatch.stop()
-        self._write_log(f"\n[{message}]\n")
+        self._write_log(f"\n[{datetime.now():%Y-%m-%d %H:%M:%S} {message}]\n")
         self._log.close()
         self.ended.emit(outcome, message)
