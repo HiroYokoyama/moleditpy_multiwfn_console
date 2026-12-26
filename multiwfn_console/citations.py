@@ -25,6 +25,7 @@ _REFERENCE = re.compile(
     r"\bdoi\b|doi\.org|\d+,\s*\w+(-\w+)?\s*\((19|20)\d\d\)", re.IGNORECASE
 )
 _REQUEST = re.compile(r"\bcit(e|ed|ation|ations)\b", re.IGNORECASE)
+_CANDIDATE = re.compile(r"[cC][iI][tT]|[dD][oO][iI]|\((?:19|20)\d\d\)")
 _LABEL_REFERENCE = re.compile(r"\([^()]*[A-Za-z.]\s*,\s*\d+\s*,\s*\d+")
 _REQUIRED_MARKS = (
     "580-592 (2012)",
@@ -49,7 +50,7 @@ class CitationCollector:
         self._partial = lines.pop()
         before = len(self.found)
         for line in lines:
-            self._line(line.split("\r")[-1])
+            self._line(line.rstrip("\r").rsplit("\r", 1)[-1])
         return len(self.found) > before
 
     def add_option(self, label: str) -> bool:
@@ -59,6 +60,8 @@ class CitationCollector:
         )
 
     def _line(self, line: str) -> None:
+        if not self._following and not _CANDIDATE.search(line):
+            return  # nearly every line: large printouts must stay cheap
         text = line.strip()
         if not text or parse_item_line(line):
             self._following = 0

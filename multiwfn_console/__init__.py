@@ -7,6 +7,7 @@ installed program, so no option numbers are stored here.
 import json
 import logging
 import os
+import shutil
 
 PLUGIN_NAME = "Multiwfn Console"
 PLUGIN_VERSION = "0.1.0"
@@ -31,24 +32,56 @@ BUILTIN_EXTENSIONS = (".xyz", ".mol", ".sdf")
 
 
 def load_settings(path=None):
+    """Read the settings; raises OSError when the file exists but cannot be read.
+
+    A damaged file is set aside, never overwritten: it may hold recipes.
+    """
+    path = path or SETTINGS_FILE
     try:
-        with open(path or SETTINGS_FILE, encoding="utf-8") as handle:
+        with open(path, encoding="utf-8-sig") as handle:
             data = json.load(handle)
-        return data if isinstance(data, dict) else {}
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError) as exc:
-        logging.warning("%s: could not read the settings: %s", PLUGIN_NAME, exc)
+    except ValueError as exc:
+        logging.warning("%s: the settings are damaged: %s", PLUGIN_NAME, exc)
+        os.replace(path, _spare_name(path))
         return {}
+    if isinstance(data, dict) and isinstance(data.get("recipes", {}), dict):
+        return data
+    shutil.copyfile(path, _spare_name(path))
+    if not isinstance(data, dict):
+        return {}
+    return {**data, "recipes": {}}
 
 
-def save_settings(settings, path=None):
-    """Write through a temporary file, so that recipes survive a failed write."""
+def _spare_name(path):
+    name, number = f"{path}.bad", 2
+    while os.path.exists(name):
+        name, number = f"{path}.bad{number}", number + 1
+    return name
+
+
+def update_settings(options, recipe_changes=None, path=None):
+    """Save options and the given recipes, and return all settings.
+
+    The file is read again first, because another MoleditPy may have saved
+    recipes meanwhile.  A recipe changed to None is deleted.
+    """
     path = path or SETTINGS_FILE
+    settings = load_settings(path)
+    settings.update(options)
+    recipes = settings.setdefault("recipes", {})
+    for name, steps in (recipe_changes or {}).items():
+        if steps is None:
+            recipes.pop(name, None)
+        else:
+            recipes[name] = steps
+    # Through a temporary file, so that recipes survive a failed write.
     temporary = path + ".tmp"
     with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(settings, handle, indent=2, ensure_ascii=False)
     os.replace(temporary, path)
+    return settings
 
 
 def can_open(main_window, path):
@@ -78,11 +111,16 @@ def initialize(context):
                 return
             except RuntimeError:
                 pass  # the window was already destroyed
+        try:
+            settings = load_settings()
+        except OSError as exc:
+            logging.warning("%s: could not read the settings: %s", PLUGIN_NAME, exc)
+            settings = {}
         main_window = context.get_main_window()
         dialog = MultiwfnDialog(
             parent=main_window,
-            settings=load_settings(),
-            save_settings=save_settings,
+            settings=settings,
+            save_settings=update_settings,
             can_open=lambda path: can_open(main_window, path),
             open_file=lambda path: open_in_app(main_window, path),
             versions=(

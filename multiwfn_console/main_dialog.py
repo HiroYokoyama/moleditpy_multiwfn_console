@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 
 from .citations import CitationCollector
 from .menu_parser import version_line
-from .runner import LOG_NAME, Prober, Session, list_outputs, make_run_dir
+from .runner import LOG_NAME, Prober, Session, list_outputs, make_run_dir, valid_steps
 
 TITLE = "Multiwfn Console"
 INPUT_FILTER = (
@@ -48,6 +48,7 @@ STATUS_TEXT = {
     "returned": "runs at once",
     "timeout": "no answer in time",
     "crash": "crashed",
+    "window": "may open a window: run it",
 }
 ROLE = Qt.ItemDataRole.UserRole
 WINDOW_HINT_S = 3
@@ -85,6 +86,7 @@ class MultiwfnDialog(QDialog):
         self._generation = 0
         self.prober = Prober(self)
         self.prober.done.connect(self._on_probed)
+        self._save_warned = False
         self._clock = QTimer(self)
         self._clock.setInterval(1000)
         self._clock.timeout.connect(self._tick)
@@ -104,9 +106,9 @@ class MultiwfnDialog(QDialog):
         layout.addLayout(form)
 
         options = QHBoxLayout()
-        self.silent_check = QCheckBox("Suppress Multiwfn's own windows")
+        self.silent_check = QCheckBox("Suppress most Multiwfn windows")
         self.silent_check.setToolTip(
-            "Starts Multiwfn with -silent. When off, Multiwfn may open its own windows and waits "
+            "Starts Multiwfn with -silent. Some functions open a window even so, and Multiwfn waits "
             "until you leave them with their RETURN button. MoleditPy stays usable meanwhile."
         )
         self.threads_spin = QSpinBox()
@@ -309,22 +311,34 @@ class MultiwfnDialog(QDialog):
         if select:
             self.recipe_combo.setCurrentText(select)
 
-    def _store(self, *_args) -> bool:
-        self.settings.update(
-            executable=self.exe_edit.text().strip(),
-            output_folder=self.output_edit.text().strip(),
-            silent=self.silent_check.isChecked(),
-            threads=self.threads_spin.value(),
-            menu_timeout=self.timeout_spin.value(),
-        )
+    def _store(self, *_args, recipe_changes=None) -> bool:
+        options = {
+            "executable": self.exe_edit.text().strip(),
+            "output_folder": self.output_edit.text().strip(),
+            "silent": self.silent_check.isChecked(),
+            "threads": self.threads_spin.value(),
+            "menu_timeout": self.timeout_spin.value(),
+        }
         if self._save_settings is None:
+            self.settings.update(options)
+            for name, steps in (recipe_changes or {}).items():
+                self._recipes()[name] = steps
+                if steps is None:
+                    del self._recipes()[name]
             return True
+        known = sorted(self._recipes())
         try:
-            self._save_settings(self.settings)
-            return True
+            self.settings = self._save_settings(options, recipe_changes)
         except OSError as exc:
-            self._say(f"The settings could not be saved: {exc}")
+            if recipe_changes or not self._save_warned:
+                self._save_warned = True
+                QMessageBox.warning(
+                    self, TITLE, f"The settings could not be saved:\n{exc}"
+                )
             return False
+        if sorted(self._recipes()) != known:
+            self._fill_recipes(self.recipe_combo.currentText())
+        return True
 
     # -- paths --------------------------------------------------------------
 
@@ -435,6 +449,13 @@ class MultiwfnDialog(QDialog):
         if data["probing"]:
             self.prober.prioritise(item)
         elif not data["known"]:
+            if item.parent() is not None and data["may_open_window"]:
+                item.setText(1, STATUS_TEXT["window"])
+                item.setToolTip(
+                    1, "Double-click it: Multiwfn may show a window and wait for you."
+                )
+                item.setExpanded(False)
+                return
             self._probe(item)
 
     def _on_probed(self, token, result) -> None:
@@ -451,7 +472,10 @@ class MultiwfnDialog(QDialog):
                 return
             self.version_label.setText(version_line(result.text))
             self._add_children(self.tree.invisibleRootItem(), result)
-            self._say("Open an option to read its submenu; double-click it to run it.")
+            if not self._outcome:
+                self._say(
+                    "Open an option to read its submenu; double-click it to run it."
+                )
             self._read_ahead()
             return
         failed = result.status in ("timeout", "crash")
@@ -506,6 +530,7 @@ class MultiwfnDialog(QDialog):
                     "probing": False,
                     "known": option.is_return,
                     "failed": False,
+                    "may_open_window": option.may_open_window,
                 },
             )
             if not option.is_return:
@@ -568,8 +593,7 @@ class MultiwfnDialog(QDialog):
         if problem:
             self._say(problem)
             return False
-        self.prober.cancel()
-        self._reset_probing()
+        self._cancel_reading()
         source = self._input_path()
         folder = self.output_edit.text().strip() or os.path.dirname(
             os.path.abspath(source)
@@ -605,12 +629,33 @@ class MultiwfnDialog(QDialog):
         self.citation_view.setPlainText(session.citations.as_text())
         self._say(f"Running in {run_dir}")
         session.replay(steps)
+        self._clock.start()  # first: a failed start ends the session at once
         session.start()
-        self._clock.start()
         self._refresh_outputs()
         self._update_state()
         self.line_edit.setFocus()
         return True
+
+    def _cancel_reading(self) -> None:
+        self.prober.cancel()
+        self._reset_probing()
+        if not self.tree.topLevelItemCount():
+            self._source = None  # not even the main menu was read
+
+    def _resume_reading(self) -> None:
+        if self._running() or self._missing():
+            return
+        if self._source is None and not self.prober.busy():
+            message = self.status_label.text() if self._outcome else ""
+            self.read_menus()
+            if message:
+                self._say(message)
+        else:
+            self._read_ahead()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._resume_reading()
 
     def _reset_probing(self) -> None:
         def visit(item):
@@ -663,13 +708,13 @@ class MultiwfnDialog(QDialog):
         self._refresh_outputs()
         self._update_state()
         if self.isVisible():
-            self._read_ahead()
+            self._resume_reading()
 
     def _tick(self) -> None:
         self._refresh_outputs()
         silent = int(time.monotonic() - self._last_output)
         note = f"Running; last console output {silent} s ago."
-        if silent >= WINDOW_HINT_S and "-silent" not in self.session.args:
+        if silent >= WINDOW_HINT_S and self.session.steps:
             if self.session.current_menu() is None:
                 note += " If a Multiwfn window is open, leave it with its RETURN button; X ends Multiwfn."
         self.output_note.setText(note)
@@ -677,9 +722,12 @@ class MultiwfnDialog(QDialog):
     # -- recipes ------------------------------------------------------------
 
     def run_recipe(self) -> None:
-        steps = self._recipes().get(self.recipe_combo.currentText())
-        if isinstance(steps, list) and steps:
-            self.start_session(copy.deepcopy(steps))
+        name = self.recipe_combo.currentText()
+        steps = self._recipes().get(name)
+        if not valid_steps(steps):
+            self._say(f"The recipe \u201c{name}\u201d is damaged and cannot be run.")
+            return
+        self.start_session(copy.deepcopy(steps))
 
     def save_recipe(self) -> None:
         if not self.steps:
@@ -694,10 +742,8 @@ class MultiwfnDialog(QDialog):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
-        self._recipes()[name] = copy.deepcopy(self.steps)
-        saved = self._store()
-        self._fill_recipes(name)
-        if saved:
+        if self._store(recipe_changes={name: copy.deepcopy(self.steps)}):
+            self._fill_recipes(name)
             self._say(
                 f"Saved the recipe \u201c{name}\u201d with {len(self.steps)} steps."
             )
@@ -709,15 +755,19 @@ class MultiwfnDialog(QDialog):
         answer = QMessageBox.question(
             self, TITLE, f"Delete the recipe \u201c{name}\u201d?"
         )
-        if answer == QMessageBox.StandardButton.Yes:
-            del self._recipes()[name]
-            self._store()
+        if answer == QMessageBox.StandardButton.Yes and self._store(
+            recipe_changes={name: None}
+        ):
             self._fill_recipes()
 
     # -- output files -------------------------------------------------------
 
     def _refresh_outputs(self) -> None:
-        names = list_outputs(self.run_dir, self._input_name) if self.run_dir else []
+        names = (
+            list_outputs(self.run_dir, self._input_name, self.session.input_stamp)
+            if self.run_dir
+            else []
+        )
         shown = [
             self.output_list.item(i).text() for i in range(self.output_list.count())
         ]
@@ -824,22 +874,28 @@ class MultiwfnDialog(QDialog):
 
     def closeEvent(self, event) -> None:
         if self._running():
-            answer = QMessageBox.question(
-                self, TITLE, "Multiwfn is still running. Stop it and close?"
+            # When MoleditPy itself is closing it does not wait for an answer.
+            leaving = (
+                self.parentWidget() is not None and not self.parentWidget().isVisible()
             )
-            if answer != QMessageBox.StandardButton.Yes:
+            if (
+                not leaving
+                and QMessageBox.question(
+                    self, TITLE, "Multiwfn is still running. Stop it and close?"
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
                 event.ignore()
                 return
             self.session.shutdown()
-        self.prober.cancel()
-        self._reset_probing()
+        self._cancel_reading()
         event.accept()
 
 
 def _as_int(value, default: int) -> int:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
