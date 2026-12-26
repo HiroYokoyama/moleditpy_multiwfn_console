@@ -10,6 +10,7 @@ import time
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QTextCursor
 from PySide6.QtWidgets import (
+    QAbstractScrollArea,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -152,6 +153,11 @@ class MultiwfnDialog(QDialog):
         self.silent_check.toggled.connect(self._store)
         self.threads_spin.valueChanged.connect(self._store)
         self.timeout_spin.valueChanged.connect(self._store)
+        # A file may be dropped anywhere: text fields would insert its address.
+        for kind in (QLineEdit, QAbstractScrollArea):
+            for widget in self.findChildren(kind):
+                widget.setAcceptDrops(False)
+        self.setAcceptDrops(True)
 
     def _path_row(self, form, label, browse) -> QLineEdit:
         edit = QLineEdit()
@@ -383,6 +389,30 @@ class MultiwfnDialog(QDialog):
         self.input_edit.setText(os.path.normpath(os.path.abspath(path)))
         self._update_state()
         self._resume_reading()
+
+    @staticmethod
+    def _dropped_file(event) -> str:
+        """The path of the one local file being dragged, or nothing."""
+        urls = event.mimeData().urls()
+        path = urls[0].toLocalFile() if len(urls) == 1 else ""
+        return path if os.path.isfile(path) else ""
+
+    def dragEnterEvent(self, event) -> None:
+        if self._dropped_file(event):
+            # Never "move", after which the sender would delete the file.
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            event.ignore()
+
+    dragMoveEvent = dragEnterEvent
+
+    def dropEvent(self, event) -> None:
+        path = self._dropped_file(event)
+        self.dragEnterEvent(event)
+        if path:
+            self.input_edit.setText(os.path.normpath(path))
+            self._paths_changed()
 
     def _command(self) -> list:
         return [self.exe_edit.text().strip().strip('"')]
