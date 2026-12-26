@@ -7,7 +7,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QInputDialog, QMessageBox  # noqa: E402
+from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl  # noqa: E402
+from PySide6.QtGui import QDragEnterEvent, QDropEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox  # noqa: E402
 
 import multiwfn_console as plugin  # noqa: E402
 from multiwfn_console.main_dialog import ROLE, MultiwfnDialog  # noqa: E402
@@ -331,3 +333,47 @@ def test_missing_current_file_is_ignored(dialog, tmp_path):
         dialog._current_file = lambda path=path: path
         dialog.use_current_file()
         assert dialog.input_edit.text() == ""
+
+
+def drop(target, paths):
+    """Drag files onto a widget as the window system does; returns (accepted, action)."""
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(str(path)) for path in paths])
+    rest = (
+        Qt.DropAction.CopyAction | Qt.DropAction.MoveAction,
+        data,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    enter = QDragEnterEvent(QPoint(5, 5), *rest)
+    QApplication.sendEvent(target, enter)
+    if not enter.isAccepted():
+        return False, None
+    event = QDropEvent(QPointF(5, 5), *rest)
+    QApplication.sendEvent(target, event)
+    return event.isAccepted(), event.dropAction()
+
+
+@pytest.mark.parametrize("place", ["window", "input", "answer", "console", "tree"])
+def test_a_dropped_file_becomes_the_input(qapp, dialog, tmp_path, place):
+    target = {
+        "window": dialog,
+        "input": dialog.input_edit,
+        "answer": dialog.line_edit,
+        "console": dialog.console.viewport(),
+        "tree": dialog.tree.viewport(),
+    }[place]
+    source = tmp_path / "\u6c34 1.wfn"
+    source.write_text("x")
+    dialog.show()
+    assert drop(target, [source]) == (True, Qt.DropAction.CopyAction)
+    assert dialog.input_edit.text() == str(source)
+    wait(qapp, lambda: dialog.tree.topLevelItemCount() == 7)
+
+
+def test_other_drops_are_refused(dialog, tmp_path):
+    chosen = dialog.input_edit.text()
+    dialog.show()
+    for paths in ([tmp_path], [chosen, chosen], [tmp_path / "gone.wfn"], []):
+        assert drop(dialog, paths) == (False, None)
+    assert dialog.input_edit.text() == chosen
