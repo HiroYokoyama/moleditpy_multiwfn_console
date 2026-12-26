@@ -1,4 +1,4 @@
-from multiwfn_wrapper.menu_parser import (
+from multiwfn_console.menu_parser import (
     Menu,
     MenuItem,
     classify,
@@ -73,11 +73,59 @@ def test_find_ambiguous_label():
     assert menu.find("Same", "2").key == "2"
 
 
+def test_a_label_is_never_guessed():
+    menu = Menu(
+        "",
+        [
+            MenuItem("4", "Output current wavefunction as .wfx file"),
+            MenuItem("5", "Output current wavefunction as .wfn file"),
+            MenuItem("6", "Delta-g (promolecular approximation)"),
+        ],
+    )
+    assert menu.find("Output current wavefunction as .cub file", "5") is None
+    assert menu.find("Delta-g (Hirshfeld partition)", "6") is None
+    assert menu.find("Output current wavefunction as .wfn file", "4").key == "5"
+
+
+def test_find_ignores_shown_values():
+    for old, new in (
+        (
+            "Process grid data (No grid data is presented currently)",
+            "Process grid data",
+        ),
+        ("Spacing of grid points:  0.250000", "Spacing of grid points:  0.100000"),
+        ("Define fragment 1 (to be defined)", "Define fragment 1"),
+        (
+            "User function (iuserfunc=   -3), see manual",
+            "User function (iuserfunc=  1), see manual",
+        ),
+    ):
+        assert (
+            Menu("", [MenuItem("1", new), MenuItem("2", "Other")]).find(old).key == "1"
+        )
+
+
+def test_quoted_labels():
+    assert last_menu(' 0 Return\n 1 "Polar" + analytic\n 2 "Polar" only\n').keys == (
+        "0",
+        "1",
+        "2",
+    )
+
+
+def test_windows():
+    assert MenuItem("0", "View molecular structure").may_open_window
+    assert not MenuItem("1", "Export surface extrema").may_open_window
+
+
 def test_eof_is_told_from_a_crash():
     eof = " prompt\nforrtl: localised\nforrtl: severe (24): end-of-file during read\n"
     assert ended_by_eof(eof)
     assert strip_eof_error(eof) == " prompt\n"
     assert classify(eof, "", [], False, False).status == "input"
+    fortran = "At line 5 of file a.f90\nFortran runtime error: "
+    assert ended_by_eof(fortran + "End of file\n")
+    assert not ended_by_eof(fortran + "No such file or directory\n")
     crash = " prompt\nforrtl: severe (174): SIGSEGV\n"
     assert not ended_by_eof(crash)
     assert classify(crash, "", [], False, False).status == "crash"

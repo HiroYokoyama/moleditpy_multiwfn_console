@@ -6,9 +6,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from multiwfn_wrapper.menu_parser import version_line  # noqa: E402
-from multiwfn_wrapper.runner import (  # noqa: E402
+from multiwfn_console.menu_parser import version_line  # noqa: E402
+from multiwfn_console.runner import (  # noqa: E402
     LOG_NAME,
+    OutputDecoder,
     Prober,
     Session,
     list_outputs,
@@ -141,7 +142,13 @@ def test_crash_keeps_log_and_files(qapp, session):
     assert run.events == ["crash"]
     assert list_outputs(run.run_dir, run.input_name) == ["partial.cub"]
     with open(os.path.join(run.run_dir, LOG_NAME), encoding="utf-8") as handle:
-        assert "working" in handle.read()
+        log = handle.read()
+    assert "working" in log
+    assert (
+        "水 molecule.xyz]" in log and "fake_multiwfn.py" in log
+    )  # what was run, on what
+    assert "\n5\n" in log  # what was typed
+    assert "ended unexpectedly" in log
 
 
 def test_stop_a_hang(qapp, session):
@@ -164,3 +171,68 @@ def test_citation_file_is_there_from_the_start(session):
     with open(os.path.join(run.run_dir, "CITATIONS.txt"), encoding="utf-8") as handle:
         text = handle.read()
     assert "10.1002/jcc.22885" in text and "10.1063/5.0216272" in text
+
+
+def test_a_number_recorded_as_an_answer_does_not_choose_an_option(qapp, session):
+    run = session([{"menu": "", "item": "Surface tools", "key": ""}, {"text": "0"}])
+    wait(qapp, lambda: run.events)
+    assert run.events == ["paused"]
+    assert len(run.steps) == 1
+
+
+def test_answering_by_hand_ends_the_replay(qapp, session):
+    run = session([{"menu": "", "item": "Hang", "key": ""}, {"text": "1,2,3"}])
+    wait(qapp, lambda: run.steps)
+    run.send("9,9,9")
+    assert run.events == ["paused"]
+    assert [s.get("text") for s in run.steps] == [None, "9,9,9"]
+
+
+def test_empty_line_at_a_menu_keeps_the_menu(qapp, session):
+    run = session([{"text": ""}, {"menu": "", "item": "Values at a point", "key": ""}])
+    wait(qapp, lambda: run.steps)
+    assert run.steps[0]["item"] == "Values at a point"
+
+
+def test_large_output_leaves_the_event_loop_alive(qapp, session, monkeypatch):
+    monkeypatch.setenv("FAKE_MB", "12")
+    run = session([{"menu": "", "item": "Long print", "key": ""}])
+    wait(qapp, lambda: run.steps)
+    longest, last = 0.0, time.perf_counter()
+    while run.current_menu() is None and longest < 5:
+        qapp.processEvents()
+        now = time.perf_counter()
+        longest, last = max(longest, now - last), now
+    assert longest < 1.0
+    assert os.path.getsize(os.path.join(run.run_dir, LOG_NAME)) > 11_000_000
+
+
+def test_probe_output_is_capped(probe, monkeypatch):
+    monkeypatch.setenv("FAKE_MB", "20")
+    root = probe([])
+    result = probe(["8"], root, [root.menu])
+    assert result.status == "timeout"
+    assert len(result.text) <= 4_000_000
+
+
+def test_overwritten_input_copy_is_an_output(tmp_path):
+    from multiwfn_console.runner import file_stamp
+
+    copy = tmp_path / "a.wfn"
+    copy.write_text("one")
+    stamp = file_stamp(str(copy))
+    assert list_outputs(str(tmp_path), "a.wfn", stamp) == []
+    copy.write_text("three")
+    assert list_outputs(str(tmp_path), "a.wfn", stamp) == ["a.wfn"]
+
+
+def test_split_output_is_decoded(monkeypatch):
+    monkeypatch.setattr("multiwfn_console.runner._encoding", lambda: "cp932")
+    data = "水素\r\n終了\r\n".encode("cp932")
+    decoder = OutputDecoder()
+    pieces = [decoder.decode(data[i : i + 1]) for i in range(len(data))]
+    assert "".join(pieces) + decoder.decode(b"", True) == "水素\n終了\n"
+
+
+def test_reserved_names():
+    assert safe_input_name("CITATIONS.txt") == "input_CITATIONS.txt"

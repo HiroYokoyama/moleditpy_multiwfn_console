@@ -9,8 +9,8 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QInputDialog, QMessageBox  # noqa: E402
 
-import multiwfn_wrapper as plugin  # noqa: E402
-from multiwfn_wrapper.main_dialog import ROLE, MultiwfnDialog  # noqa: E402
+import multiwfn_console as plugin  # noqa: E402
+from multiwfn_console.main_dialog import ROLE, MultiwfnDialog  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_multiwfn.py")
 
@@ -37,14 +37,17 @@ def dialog(qapp, tmp_path, monkeypatch):
     opened = []
     dlg = MultiwfnDialog(
         settings={"output_folder": str(tmp_path / "out")},
-        save_settings=lambda s: plugin.save_settings(s, path),
+        save_settings=lambda options, changes=None: plugin.update_settings(
+            options, changes, path
+        ),
         can_open=lambda p: p.endswith(".cub"),
         open_file=opened.append,
+        versions=("MoleditPy: 5.x",),
     )
     dlg.opened, dlg.settings_path = opened, path
     dlg.input_edit.setText(str(source))
     dlg.read_menus()
-    wait(qapp, lambda: dlg.tree.topLevelItemCount() == 6)
+    wait(qapp, lambda: dlg.tree.topLevelItemCount() == 7)
     yield dlg
     dlg.close()
     dlg.deleteLater()
@@ -59,14 +62,12 @@ def option(parent, label):
 
 def expand(qapp, dlg, item):
     item.setExpanded(True)
-    dlg._on_expanded(item) if not item.data(0, ROLE)["probing"] else None
     wait(qapp, lambda: not item.data(0, ROLE)["probing"])
 
 
-def test_tree_is_read_on_demand(qapp, dialog):
+def test_tree(qapp, dialog):
     root = dialog.tree.invisibleRootItem()
     surface = option(root, "Surface tools")
-    assert surface.childCount() == 0
     expand(qapp, dialog, surface)
     assert surface.childCount() == 4
     needs = option(root, "Needs orbitals")
@@ -116,6 +117,17 @@ def test_crash_leaves_the_window_usable(qapp, dialog):
     assert dialog.start_session([])
 
 
+def test_log_names_the_versions(qapp, dialog):
+    dialog.start_session([])
+    with open(
+        os.path.join(dialog.run_dir, "multiwfn_console.log"), encoding="utf-8"
+    ) as handle:
+        header = handle.read()
+    assert "[Multiwfn: Version 0.1(dev), date: today]" in header
+    assert "[MoleditPy: 5.x]" in header
+    assert " bytes, 20" in header
+
+
 def test_close_stops_multiwfn(qapp, dialog):
     dialog.start_session([])
     wait(qapp, lambda: "Main menu" in dialog.console.toPlainText())
@@ -129,8 +141,31 @@ def test_changed_input_reads_the_menus_again(qapp, dialog):
         handle.write("\n\n")
     option(dialog.tree.invisibleRootItem(), "Surface tools").setExpanded(True)
     wait(
-        qapp, lambda: dialog._generation > old and dialog.tree.topLevelItemCount() == 6
+        qapp, lambda: dialog._generation > old and dialog.tree.topLevelItemCount() == 7
     )
+
+
+def test_search_finds_options_of_unopened_submenus(qapp, dialog):
+    dialog.timeout_spin.setValue(2)
+    dialog.read_menus()
+    root = dialog.tree.invisibleRootItem()
+    wait(qapp, lambda: root.childCount() == 7 and not dialog.prober.busy())
+    surface = option(root, "Surface tools")
+    dialog.filter_edit.setText("write surf")
+    assert not surface.isHidden() and surface.childCount() == 4
+    assert option(root, "Crash now").isHidden()
+    assert option(root, "Hang").text(1) == "no answer in time"
+    assert option(surface, "Write surface").childCount() == 0  # deeper menus wait
+
+
+def test_reading_ahead_resumes_after_a_run(qapp, dialog):
+    root = dialog.tree.invisibleRootItem()
+    dialog.start_session([])
+    assert not dialog.prober.busy()
+    dialog.show()
+    dialog.stop_session()
+    wait(qapp, lambda: not dialog._running())
+    wait(qapp, lambda: option(root, "Surface tools").childCount() == 4)
 
 
 def test_filter(qapp, dialog):
@@ -138,7 +173,7 @@ def test_filter(qapp, dialog):
     root = dialog.tree.invisibleRootItem()
     shown = [
         root.child(i).data(0, ROLE)["label"]
-        for i in range(6)
+        for i in range(7)
         if not root.child(i).isHidden()
     ]
     assert shown == ["Surface tools"]
@@ -148,6 +183,72 @@ def test_damaged_settings(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text("{broken")
     assert plugin.load_settings(str(path)) == {}
+    assert (tmp_path / "settings.json.bad").read_text() == "{broken"
+    path.write_text("[1]")
+    assert plugin.load_settings(str(path)) == {}
+    assert (tmp_path / "settings.json.bad2").exists()
+
+
+def test_settings_with_a_byte_order_mark(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"recipes": {"a": []}}', encoding="utf-8-sig")
+    assert plugin.update_settings({"threads": 2}, path=str(path))["recipes"] == {
+        "a": []
+    }
+
+
+def test_recipes_of_another_window_are_kept(tmp_path):
+    path = str(tmp_path / "settings.json")
+    plugin.update_settings({}, {"mine": [1], "old": [1]}, path)
+    plugin.update_settings({}, {"theirs": [2], "old": None}, path)
+    assert plugin.update_settings({"threads": 1}, None, path)["recipes"] == {
+        "mine": [1],
+        "theirs": [2],
+    }
+
+
+@pytest.mark.parametrize(
+    "steps", [["5", "x"], [{"item": 3}], [{"item": None}], [{}], [], None, 7]
+)
+def test_damaged_recipe_is_refused(dialog, steps):
+    dialog.settings["recipes"] = {"r": steps}
+    dialog._fill_recipes("r")
+    dialog.run_recipe()
+    assert dialog.session is None
+    assert "damaged" in dialog.status_label.text()
+
+
+def test_failed_start_does_not_look_running(qapp, dialog, tmp_path, monkeypatch):
+    bad = tmp_path / "bad.exe"
+    bad.write_text("not a program")
+    monkeypatch.setattr(MultiwfnDialog, "_command", lambda self: [str(bad)])
+    dialog.start_session([])
+    wait(qapp, lambda: dialog._outcome == "crash")
+    assert not dialog._clock.isActive()
+    assert dialog.start_button.isEnabled()
+
+
+def test_menus_are_read_again_after_an_interrupted_start(qapp, dialog):
+    dialog.show()
+    dialog.read_menus()
+    dialog.start_session([])
+    assert dialog.tree.topLevelItemCount() == 0
+    dialog.stop_session()
+    wait(qapp, lambda: dialog.tree.topLevelItemCount() == 7)
+    dialog.read_menus()
+    dialog.close()
+    dialog.show()
+    wait(qapp, lambda: dialog.tree.topLevelItemCount() == 7)
+
+
+def test_options_that_open_windows_are_not_probed(qapp, dialog):
+    surface = option(dialog.tree.invisibleRootItem(), "Surface tools")
+    expand(qapp, dialog, surface)
+    item = option(surface, "Start now")
+    dialog._set(item, may_open_window=True)
+    dialog._on_expanded(item)
+    assert not item.data(0, ROLE)["probing"]
+    assert "window" in item.text(1)
 
 
 def test_open_goes_through_the_host():
@@ -171,4 +272,25 @@ def test_window_hint(qapp, dialog, silent):
     wait(qapp, lambda: dialog.steps)
     dialog._last_output -= 10
     dialog._tick()
-    assert ("RETURN button" in dialog.output_note.text()) is not silent
+    assert (
+        "RETURN button" in dialog.output_note.text()
+    )  # -silent does not stop every window
+
+
+def test_opens_on_a_host_without_the_version_property(qapp, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(plugin, "load_settings", dict)
+    actions, windows = {}, {}
+    context = SimpleNamespace(
+        add_analysis_tool=actions.__setitem__,
+        get_window=windows.get,
+        register_window=windows.__setitem__,
+        get_main_window=lambda: None,
+    )
+    plugin.initialize(context)
+    actions["Multiwfn Console..."]()
+    dialog = windows[plugin.WINDOW_ID]
+    assert dialog._versions[1] == "MoleditPy: before 5.2"
+    dialog.close()
+    dialog.deleteLater()

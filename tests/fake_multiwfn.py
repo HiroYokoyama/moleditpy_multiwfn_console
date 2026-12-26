@@ -9,7 +9,7 @@ MAIN = """ "q": Exit program gracefully
  0 Show structure
  1 Values at a point       2 Surface tools
  5 Crash now               6 Hang
- 7 Needs orbitals
+ 7 Needs orbitals         8 Long print
 """
 SURFACE = """
       ============= Surface tools =============
@@ -60,6 +60,10 @@ def main():
             os._exit(139)
         elif choice == "6":
             time.sleep(60)
+        elif choice == "8":
+            line = " 123    0.12345678    0.12345678    0.12345678    0.12345678\n"
+            for _ in range(int(os.environ.get("FAKE_MB", "1"))):
+                out(line * (1_000_000 // len(line)))
         elif choice == "7":
             out(" Error: this file has no orbitals!\n Press ENTER button to return\n")
             ask()

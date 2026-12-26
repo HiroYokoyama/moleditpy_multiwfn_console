@@ -10,18 +10,20 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Tuple
 
-_ITEM = re.compile(r"^\s{0,6}(-?\d{1,4})\s+([A-Za-z(].*)$")
+_ITEM = re.compile(r'^\s{0,6}(-?\d{1,4})\s+([A-Za-z("].*)$')
 # Second (and third) column of a menu line: at least two spaces, then a number and text.
-_COLUMN = re.compile(r"\s{2,}(-?\d{1,4})\s+(?=[A-Za-z(])")
+_COLUMN = re.compile(r'\s{2,}(-?\d{1,4})\s+(?=[A-Za-z("])')
 # "1 C   0.1234": a row of results, not a menu item.
 _DATA_ROW = re.compile(r"^\(?[A-Za-z]{1,2}\s*\)?\s+-?\d+\.\d")
 _TITLE = re.compile(r"^\s*[=*\-]{4,}\s*(.*?[A-Za-z].*?)\s*[=*\-]{4,}\s*$")
 _EOF = re.compile(
-    r"^(forrtl:.*end-of-file|At line \d+ of file|Fortran runtime error: End of file)",
+    r"^(forrtl:.*end-of-file|Fortran runtime error: End of file)",
     re.IGNORECASE | re.MULTILINE,
 )
 _RETURN = re.compile(r"^(return|exit|quit|back)\b", re.IGNORECASE)
 _MAX_TRAILING_LINES = 2
+# -silent does not hold back every window; these options are run, not read.
+_WINDOW = re.compile(r"\b(view|visuali[sz]e|show|plot|draw|graph|gui)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,10 @@ class MenuItem:
     @property
     def is_return(self) -> bool:
         return bool(_RETURN.match(self.label))
+
+    @property
+    def may_open_window(self) -> bool:
+        return bool(_WINDOW.search(self.label))
 
 
 @dataclass
@@ -53,14 +59,17 @@ class Menu:
         ``key`` only separates items whose labels are identical; it never
         selects an item with a different label.
         """
-        for normalise in (normalise_label, label_stem):
-            wanted = normalise(label)
-            hits = [i for i in self.items if wanted and normalise(i.label) == wanted]
-            if len(hits) == 1:
-                return hits[0]
-            if hits:
-                return next((i for i in hits if i.key == key), None)
-        return None
+        wanted = normalise_label(label)
+        hits = [i for i in self.items if wanted and normalise_label(i.label) == wanted]
+        if hits:
+            return (
+                hits[0]
+                if len(hits) == 1
+                else next((i for i in hits if i.key == key), None)
+            )
+        wanted = label_stem(label)
+        hits = [i for i in self.items if wanted and label_stem(i.label) == wanted]
+        return hits[0] if len(hits) == 1 else None
 
 
 def normalise_label(label: str) -> str:
@@ -68,9 +77,12 @@ def normalise_label(label: str) -> str:
 
 
 def label_stem(label: str) -> str:
-    """The label without the parts that show a current value."""
-    text = re.split(r",?\s*\bcurrent\b|:\s", label, maxsplit=1)[0]
-    text = re.sub(r"\([^()]*\)", " ", text)
+    """The label without the values it shows, and with everything that names the option."""
+    text = re.sub(
+        r"\([^()]*(\bcurrent(ly)?\b|=|\bdefined\b)[^()]*\)", " ", label, flags=re.I
+    )
+    text = re.split(r",?\s*\bcurrent\s*:", text, maxsplit=1, flags=re.I)[0]
+    text = re.sub(r":\s+(-?\d|yes\b|no\b).*$", "", text, flags=re.I)
     return normalise_label(text)
 
 
@@ -145,8 +157,9 @@ def strip_eof_error(text: str) -> str:
     match = _EOF.search(text)
     if match is None:
         return text
-    # Windows prints a localised "forrtl: the pipe has been ended" line first.
-    first = re.search(r"^forrtl:", text, re.MULTILINE)
+    # Windows prints a localised "forrtl: the pipe has been ended" line first,
+    # and gfortran names the source line first.
+    first = re.search(r"^(forrtl:|At line \d+ of file)", text, re.MULTILINE)
     return text[: min(match.start(), first.start()) if first else match.start()]
 
 
