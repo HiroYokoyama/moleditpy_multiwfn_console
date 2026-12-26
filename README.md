@@ -3,6 +3,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25656929.svg)](https://doi.org/10.5281/zenodo.25656929)
 [![MoleditPy](https://img.shields.io/badge/MoleditPy->=5.0.0-3577F7)](https://github.com/HiroYokoyama/python_molecular_editor)
 [![CI](https://github.com/HiroYokoyama/moleditpy_multiwfn_console/actions/workflows/test.yml/badge.svg)](https://github.com/HiroYokoyama/moleditpy_multiwfn_console/actions/workflows/test.yml)
+[![GitHub Downloads](https://img.shields.io/github/downloads/HiroYokoyama/moleditpy_multiwfn_console/total)](https://github.com/HiroYokoyama/moleditpy_multiwfn_console/releases)
 ![License](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue)
 
 A [MoleditPy](https://github.com/HiroYokoyama/python_molecular_editor) plugin that drives
