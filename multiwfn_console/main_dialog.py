@@ -62,6 +62,7 @@ class MultiwfnDialog(QDialog):
         save_settings=None,
         can_open=None,
         open_file=None,
+        versions=(),
     ):
         super().__init__(parent)
         self.setWindowTitle(TITLE)
@@ -71,6 +72,7 @@ class MultiwfnDialog(QDialog):
         self._save_settings = save_settings
         self._can_open = can_open or (lambda _path: False)
         self._open_file = open_file
+        self._versions = list(versions)
         self.session = None
         self.steps = []
         self.run_dir = ""
@@ -575,9 +577,12 @@ class MultiwfnDialog(QDialog):
         args = ["-silent"] if self.silent_check.isChecked() else []
         if self.threads_spin.value():
             args += ["-nt", str(self.threads_spin.value())]
+        about = list(self._versions)
+        if self.version_label.text() and self._fingerprint() == self._source:
+            about.insert(0, f"Multiwfn: {self.version_label.text()}")
         try:
             run_dir = make_run_dir(folder, source)
-            session = Session(self._command(), source, run_dir, args, self)
+            session = Session(self._command(), source, run_dir, args, self, about)
         except OSError as exc:
             QMessageBox.warning(self, TITLE, f"The run could not be prepared:\n{exc}")
             return False

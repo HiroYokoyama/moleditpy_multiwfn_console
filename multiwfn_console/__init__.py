@@ -85,6 +85,10 @@ def initialize(context):
             save_settings=save_settings,
             can_open=lambda path: can_open(main_window, path),
             open_file=lambda path: open_in_app(main_window, path),
+            versions=(
+                f"{PLUGIN_NAME}: {PLUGIN_VERSION}",
+                f"MoleditPy: {context.moleditpy_version}",
+            ),
         )
         context.register_window(WINDOW_ID, dialog)
         dialog.show()

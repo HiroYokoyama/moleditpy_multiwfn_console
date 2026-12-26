@@ -40,6 +40,7 @@ def dialog(qapp, tmp_path, monkeypatch):
         save_settings=lambda s: plugin.save_settings(s, path),
         can_open=lambda p: p.endswith(".cub"),
         open_file=opened.append,
+        versions=("MoleditPy: 5.x",),
     )
     dlg.opened, dlg.settings_path = opened, path
     dlg.input_edit.setText(str(source))
@@ -112,6 +113,17 @@ def test_crash_leaves_the_window_usable(qapp, dialog):
     assert "incomplete" in dialog.output_note.text()
     assert dialog.start_button.isEnabled()
     assert dialog.start_session([])
+
+
+def test_log_names_the_versions(qapp, dialog):
+    dialog.start_session([])
+    with open(
+        os.path.join(dialog.run_dir, "multiwfn_console.log"), encoding="utf-8"
+    ) as handle:
+        header = handle.read()
+    assert "[Multiwfn: Version 0.1(dev), date: today]" in header
+    assert "[MoleditPy: 5.x]" in header
+    assert " bytes, 20" in header
 
 
 def test_close_stops_multiwfn(qapp, dialog):

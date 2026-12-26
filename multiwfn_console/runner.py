@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import locale
 import os
+import platform
 import re
 import shutil
 import signal
@@ -30,6 +31,15 @@ def safe_input_name(path: str) -> str:
     stem, ext = os.path.splitext(os.path.basename(path))
     stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("_.-") or "input"
     return stem[:60] + ext
+
+
+def describe_executable(path: str) -> str:
+    """Size and date, because different builds of Multiwfn share a version number."""
+    try:
+        info = os.stat(path)
+    except OSError:
+        return path
+    return f"{path}, {info.st_size} bytes, {datetime.fromtimestamp(info.st_mtime):%Y-%m-%d %H:%M}"
 
 
 def make_run_dir(output_dir: str, input_path: str) -> str:
@@ -253,7 +263,9 @@ class Session(QObject):
     QUIET_MS = 250
     MISMATCH_MS = 2000
 
-    def __init__(self, command, input_path: str, run_dir: str, args=(), parent=None):
+    def __init__(
+        self, command, input_path: str, run_dir: str, args=(), parent=None, about=()
+    ):
         super().__init__(parent)
         self.run_dir = run_dir
         self.args = list(args)
@@ -272,7 +284,10 @@ class Session(QObject):
         self._write_log(
             f"[Started {datetime.now():%Y-%m-%d %H:%M:%S}]\n"
             f"[Input: {os.path.abspath(input_path)}]\n"
-            f"[Command: {subprocess.list2cmdline([*command, self.input_name, *args])}]\n\n"
+            f"[Command: {subprocess.list2cmdline([*command, self.input_name, *args])}]\n"
+            f"[Executable: {describe_executable(command[0])}]\n"
+            + "".join(f"[{line}]\n" for line in about)
+            + f"[System: {platform.platform()}]\n\n"
         )
         self.citations = CitationCollector()
         self._write_citations()
