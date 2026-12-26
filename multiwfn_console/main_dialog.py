@@ -51,6 +51,7 @@ STATUS_TEXT = {
 }
 ROLE = Qt.ItemDataRole.UserRole
 WINDOW_HINT_S = 3
+SEARCH_TEXT = "Search the menus read so far"
 
 
 class MultiwfnDialog(QDialog):
@@ -163,7 +164,7 @@ class MultiwfnDialog(QDialog):
         box = QGroupBox("Menus")
         layout = QVBoxLayout(box)
         self.filter_edit = QLineEdit()
-        self.filter_edit.setPlaceholderText("Filter the menus read so far")
+        self.filter_edit.setPlaceholderText(SEARCH_TEXT)
         self.filter_edit.setClearButtonEnabled(True)
         self.filter_edit.textChanged.connect(self._filter)
         self.tree = QTreeWidget()
@@ -397,7 +398,6 @@ class MultiwfnDialog(QDialog):
             node = node.parent()
         parent_text = item.data(0, ROLE)["parent_text"] if item is not None else ""
         if item is not None:
-            item.data(0, ROLE)
             self._set(item, probing=True)
             item.setText(1, "reading...")
         self.prober.request(
@@ -417,14 +417,15 @@ class MultiwfnDialog(QDialog):
         item.setData(0, ROLE, data)
 
     def _on_expanded(self, item) -> None:
-        data = item.data(0, ROLE)
-        if data["probing"] or data["known"]:
-            return
         if self._fingerprint() != self._source:
             # Not from inside the tree's own signal: this clears the tree.
             QTimer.singleShot(0, self, self.read_menus)
             return
-        self._probe(item)
+        data = item.data(0, ROLE)
+        if data["probing"]:
+            self.prober.prioritise(item)
+        elif not data["known"]:
+            self._probe(item)
 
     def _on_probed(self, token, result) -> None:
         if token is None or token[0] != self._generation:
@@ -441,8 +442,11 @@ class MultiwfnDialog(QDialog):
             self.version_label.setText(version_line(result.text))
             self._add_children(self.tree.invisibleRootItem(), result)
             self._say("Open an option to read its submenu; double-click it to run it.")
+            self._read_ahead()
             return
-        self._set(item, probing=False, known=result.status not in ("timeout", "crash"))
+        failed = result.status in ("timeout", "crash")
+        self._set(item, probing=False, known=not failed, failed=failed)
+        self._show_progress()
         if result.menu is not None:
             item.setText(1, result.menu.title)
             self._add_children(item, result)
@@ -457,6 +461,24 @@ class MultiwfnDialog(QDialog):
             item.setChildIndicatorPolicy(
                 QTreeWidgetItem.ChildIndicatorPolicy.DontShowIndicator
             )
+
+    def _read_ahead(self) -> None:
+        """Read the submenus of the main menu, so that a search finds their options."""
+        if self._source is None or self._fingerprint() != self._source:
+            return
+        for index in range(self.tree.topLevelItemCount()):
+            item = self.tree.topLevelItem(index)
+            data = item.data(0, ROLE)
+            if not (data["known"] or data["probing"] or data["failed"]):
+                self._probe(item)
+        self._show_progress()
+
+    def _show_progress(self) -> None:
+        items = map(self.tree.topLevelItem, range(self.tree.topLevelItemCount()))
+        waiting = sum(1 for item in items if item.data(0, ROLE)["probing"])
+        self.filter_edit.setPlaceholderText(
+            f"Search ({waiting} submenus still to read)" if waiting else SEARCH_TEXT
+        )
 
     def _add_children(self, parent, result) -> None:
         for option in result.menu.items:
@@ -473,6 +495,7 @@ class MultiwfnDialog(QDialog):
                     "parent_text": result.text,
                     "probing": False,
                     "known": option.is_return,
+                    "failed": False,
                 },
             )
             if not option.is_return:
@@ -587,6 +610,7 @@ class MultiwfnDialog(QDialog):
 
         for index in range(self.tree.topLevelItemCount()):
             visit(self.tree.topLevelItem(index))
+        self._show_progress()
 
     def send_line(self) -> None:
         if self._running():
@@ -625,6 +649,8 @@ class MultiwfnDialog(QDialog):
         self._say(message)
         self._refresh_outputs()
         self._update_state()
+        if self.isVisible():
+            self._read_ahead()
 
     def _tick(self) -> None:
         self._refresh_outputs()

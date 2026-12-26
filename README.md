@@ -22,8 +22,8 @@ Get it from **Plugin > Plugin Installer** in MoleditPy, or unpack the ZIP of the
 
 1. Open **Analysis > Multiwfn Console...** and choose the Multiwfn executable, an input file
    and, if you like, an output folder.
-2. The main menu is read from your Multiwfn and shown as a tree. Open an option to read its
-   submenu. The available functions depend on the input file.
+2. The main menu and its submenus are read from your Multiwfn and shown as a tree, which you can
+   search. Deeper menus are read, and can be found, once you open their option. The available functions depend on the input file.
 3. Double-click an option to run Multiwfn up to it, then answer its questions in the console.
 4. **Save Steps...** keeps the steps of a run as a recipe for other input files.
 5. Select an output file and press **Open in MoleditPy**. File types other than XYZ, MOL and

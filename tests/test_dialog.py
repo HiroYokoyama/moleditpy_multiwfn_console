@@ -59,14 +59,12 @@ def option(parent, label):
 
 def expand(qapp, dlg, item):
     item.setExpanded(True)
-    dlg._on_expanded(item) if not item.data(0, ROLE)["probing"] else None
     wait(qapp, lambda: not item.data(0, ROLE)["probing"])
 
 
-def test_tree_is_read_on_demand(qapp, dialog):
+def test_tree(qapp, dialog):
     root = dialog.tree.invisibleRootItem()
     surface = option(root, "Surface tools")
-    assert surface.childCount() == 0
     expand(qapp, dialog, surface)
     assert surface.childCount() == 4
     needs = option(root, "Needs orbitals")
@@ -131,6 +129,29 @@ def test_changed_input_reads_the_menus_again(qapp, dialog):
     wait(
         qapp, lambda: dialog._generation > old and dialog.tree.topLevelItemCount() == 6
     )
+
+
+def test_search_finds_options_of_unopened_submenus(qapp, dialog):
+    dialog.timeout_spin.setValue(2)
+    dialog.read_menus()
+    root = dialog.tree.invisibleRootItem()
+    wait(qapp, lambda: root.childCount() == 6 and not dialog.prober.busy())
+    surface = option(root, "Surface tools")
+    dialog.filter_edit.setText("write surf")
+    assert not surface.isHidden() and surface.childCount() == 4
+    assert option(root, "Crash now").isHidden()
+    assert option(root, "Hang").text(1) == "no answer in time"
+    assert option(surface, "Write surface").childCount() == 0  # deeper menus wait
+
+
+def test_reading_ahead_resumes_after_a_run(qapp, dialog):
+    root = dialog.tree.invisibleRootItem()
+    dialog.start_session([])
+    assert not dialog.prober.busy()
+    dialog.show()
+    dialog.stop_session()
+    wait(qapp, lambda: not dialog._running())
+    wait(qapp, lambda: option(root, "Surface tools").childCount() == 4)
 
 
 def test_filter(qapp, dialog):

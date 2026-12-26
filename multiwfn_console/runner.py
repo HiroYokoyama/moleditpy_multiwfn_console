@@ -148,6 +148,14 @@ class Prober(QObject):
         if self._process is None:
             self._next()
 
+    def prioritise(self, item) -> None:
+        """Move the waiting probe of this tree item to the front."""
+        for job in self._queue:
+            if job[0][1] is item:
+                self._queue.remove(job)
+                self._queue.appendleft(job)
+                return
+
     def cancel(self) -> None:
         """Forget everything queued or running, without reporting it."""
         self._queue.clear()
