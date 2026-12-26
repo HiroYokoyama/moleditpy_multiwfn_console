@@ -10,7 +10,7 @@ import os
 import shutil
 
 PLUGIN_NAME = "Multiwfn Console"
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.1.1"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Browse the menus of your installed Multiwfn as a tree, run it in a console, "
@@ -106,6 +106,7 @@ def initialize(context):
         if existing is not None:
             try:
                 existing.show()
+                existing.use_current_file()
                 existing.raise_()
                 existing.activateWindow()
                 return
@@ -123,6 +124,7 @@ def initialize(context):
             save_settings=update_settings,
             can_open=lambda path: can_open(main_window, path),
             open_file=lambda path: open_in_app(main_window, path),
+            current_file=context.get_current_file,
             versions=(
                 f"{PLUGIN_NAME}: {PLUGIN_VERSION}",
                 # Added to the plugin API in MoleditPy 5.2.0.

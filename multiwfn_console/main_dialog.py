@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import time
 
 from PySide6.QtCore import Qt, QTimer, QUrl
@@ -42,6 +43,7 @@ INPUT_FILTER = (
     "Multiwfn input (*.fch *.fchk *.fck *.wfn *.wfx *.mwfn *.molden *.molden.input *.input "
     "*.gms *.cub *.cube *.grd *.47 *.xyz *.pdb *.mol *.mol2 *.cif *.chg);;All files (*)"
 )
+INPUT_EXTENSIONS = tuple(re.findall(r"\*(\.[\w.]+)", INPUT_FILTER))
 STATUS_TEXT = {
     "input": "asks for input",
     "unavailable": "not available for this file",
@@ -63,6 +65,7 @@ class MultiwfnDialog(QDialog):
         save_settings=None,
         can_open=None,
         open_file=None,
+        current_file=None,
         versions=(),
     ):
         super().__init__(parent)
@@ -73,6 +76,7 @@ class MultiwfnDialog(QDialog):
         self._save_settings = save_settings
         self._can_open = can_open or (lambda _path: False)
         self._open_file = open_file
+        self._current_file = current_file or (lambda: None)
         self._versions = list(versions)
         self.session = None
         self.steps = []
@@ -366,6 +370,20 @@ class MultiwfnDialog(QDialog):
             self.output_edit.setText(os.path.normpath(path))
             self._store()
 
+    def use_current_file(self) -> None:
+        """Take the file open in MoleditPy, unless an input has been entered."""
+        path = self._current_file()
+        if (
+            self._input_path()
+            or not path
+            or not path.lower().endswith(INPUT_EXTENSIONS)
+            or not os.path.isfile(path)
+        ):
+            return
+        self.input_edit.setText(os.path.normpath(os.path.abspath(path)))
+        self._update_state()
+        self._resume_reading()
+
     def _command(self) -> list:
         return [self.exe_edit.text().strip().strip('"')]
 
@@ -656,6 +674,8 @@ class MultiwfnDialog(QDialog):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._resume_reading()
+        if not event.spontaneous():  # not when it is only restored
+            self.use_current_file()
 
     def _reset_probing(self) -> None:
         def visit(item):
