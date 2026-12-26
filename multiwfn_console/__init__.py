@@ -87,7 +87,8 @@ def initialize(context):
             open_file=lambda path: open_in_app(main_window, path),
             versions=(
                 f"{PLUGIN_NAME}: {PLUGIN_VERSION}",
-                f"MoleditPy: {context.moleditpy_version}",
+                # Added to the plugin API in MoleditPy 5.2.0.
+                f"MoleditPy: {getattr(context, 'moleditpy_version', 'before 5.2')}",
             ),
         )
         context.register_window(WINDOW_ID, dialog)

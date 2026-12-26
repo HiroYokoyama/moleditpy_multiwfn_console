@@ -205,3 +205,22 @@ def test_window_hint(qapp, dialog, silent):
     dialog._last_output -= 10
     dialog._tick()
     assert ("RETURN button" in dialog.output_note.text()) is not silent
+
+
+def test_opens_on_a_host_without_the_version_property(qapp, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(plugin, "load_settings", dict)
+    actions, windows = {}, {}
+    context = SimpleNamespace(
+        add_analysis_tool=actions.__setitem__,
+        get_window=windows.get,
+        register_window=windows.__setitem__,
+        get_main_window=lambda: None,
+    )
+    plugin.initialize(context)
+    actions["Multiwfn Console..."]()
+    dialog = windows[plugin.WINDOW_ID]
+    assert dialog._versions[1] == "MoleditPy: before 5.2"
+    dialog.close()
+    dialog.deleteLater()
