@@ -1,5 +1,6 @@
 # Multiwfn Console
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25656929.svg)](https://doi.org/10.5281/zenodo.25656929)
 [![MoleditPy](https://img.shields.io/badge/MoleditPy->=5.0.0-3577F7)](https://github.com/HiroYokoyama/python_molecular_editor)
 [![CI](https://github.com/HiroYokoyama/moleditpy_multiwfn_console/actions/workflows/test.yml/badge.svg)](https://github.com/HiroYokoyama/moleditpy_multiwfn_console/actions/workflows/test.yml)
 ![License](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue)
@@ -62,6 +63,6 @@ folder. This list can be incomplete: check `How to cite Multiwfn.pdf`, which com
 
 **This plugin**:
 
-- H. Yokoyama, Multiwfn Console for MoleditPy, <https://github.com/HiroYokoyama/moleditpy_multiwfn_console>
+- H. Yokoyama, Multiwfn Console for MoleditPy, Zenodo (2026), [doi:10.5281/zenodo.25656929](https://doi.org/10.5281/zenodo.25656929)
 
 This plugin is independent of Multiwfn, and its author has not reviewed or endorsed it.
