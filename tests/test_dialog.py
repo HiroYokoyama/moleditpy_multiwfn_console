@@ -9,8 +9,8 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QInputDialog, QMessageBox  # noqa: E402
 
-import multiwfn_wrapper as plugin  # noqa: E402
-from multiwfn_wrapper.main_dialog import ROLE, MultiwfnDialog  # noqa: E402
+import multiwfn_console as plugin  # noqa: E402
+from multiwfn_console.main_dialog import ROLE, MultiwfnDialog  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_multiwfn.py")
 

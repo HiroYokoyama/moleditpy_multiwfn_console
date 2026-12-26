@@ -1,10 +1,10 @@
 {
-  "source": "multiwfn_wrapper/__init__.py",
-  "title": "Multiwfn Wrapper",
-  "package": "multiwfn_wrapper",
-  "archive": "multiwfn_wrapper_{version}.zip",
+  "source": "multiwfn_console/__init__.py",
+  "title": "Multiwfn Console",
+  "package": "multiwfn_console",
+  "archive": "multiwfn_console_{version}.zip",
   "assets": [
-    "multiwfn_wrapper_{version}.zip"
+    "multiwfn_console_{version}.zip"
   ],
   "include": [
     "README.md",

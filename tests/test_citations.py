@@ -1,4 +1,4 @@
-from multiwfn_wrapper.citations import REQUIRED, CitationCollector
+from multiwfn_console.citations import REQUIRED, CitationCollector
 
 
 def collect(text):

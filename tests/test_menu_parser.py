@@ -1,4 +1,4 @@
-from multiwfn_wrapper.menu_parser import (
+from multiwfn_console.menu_parser import (
     Menu,
     MenuItem,
     classify,

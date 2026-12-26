@@ -37,7 +37,7 @@ from .citations import CitationCollector
 from .menu_parser import version_line
 from .runner import Prober, Session, list_outputs, make_run_dir
 
-TITLE = "Multiwfn Wrapper"
+TITLE = "Multiwfn Console"
 INPUT_FILTER = (
     "Multiwfn input (*.fch *.fchk *.fck *.wfn *.wfx *.mwfn *.molden *.molden.input *.input "
     "*.gms *.cub *.cube *.grd *.47 *.xyz *.pdb *.mol *.mol2 *.cif *.chg);;All files (*)"

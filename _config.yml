@@ -1,9 +1,9 @@
-title: "Multiwfn Wrapper"
+title: "Multiwfn Console"
 description: "Browse the menus of your installed Multiwfn as a tree, run it, and open its output files in MoleditPy."
-baseurl: "/moleditpy_multiwfn_wrapper"
+baseurl: "/moleditpy_multiwfn_console"
 url: "https://hiroyokoyama.github.io"
 main_site_url: "https://hiroyokoyama.github.io/python_molecular_editor"
-repository: "HiroYokoyama/moleditpy_multiwfn_wrapper"
+repository: "HiroYokoyama/moleditpy_multiwfn_console"
 
 markdown: kramdown
 kramdown:

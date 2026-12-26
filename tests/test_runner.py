@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from multiwfn_wrapper.menu_parser import version_line  # noqa: E402
-from multiwfn_wrapper.runner import (  # noqa: E402
+from multiwfn_console.menu_parser import version_line  # noqa: E402
+from multiwfn_console.runner import (  # noqa: E402
     LOG_NAME,
     Prober,
     Session,

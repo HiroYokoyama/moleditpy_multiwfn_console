@@ -1,4 +1,4 @@
-"""Multiwfn Wrapper: a front end for a Multiwfn that the user has installed.
+"""Multiwfn Console: a front end for a Multiwfn that the user has installed.
 
 Multiwfn itself is not part of this plugin.  Its menus are read from the
 installed program, so no option numbers are stored here.
@@ -8,7 +8,7 @@ import json
 import logging
 import os
 
-PLUGIN_NAME = "Multiwfn Wrapper"
+PLUGIN_NAME = "Multiwfn Console"
 PLUGIN_VERSION = "0.1.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -26,7 +26,7 @@ PLUGIN_LICENSE = "LGPL-3.0-or-later"
 SETTINGS_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "settings.json"
 )
-WINDOW_ID = "multiwfn_wrapper_dialog"
+WINDOW_ID = "multiwfn_console_dialog"
 BUILTIN_EXTENSIONS = (".xyz", ".mol", ".sdf")
 
 
@@ -89,4 +89,4 @@ def initialize(context):
         context.register_window(WINDOW_ID, dialog)
         dialog.show()
 
-    context.add_analysis_tool("Multiwfn Wrapper...", show_dialog)
+    context.add_analysis_tool("Multiwfn Console...", show_dialog)

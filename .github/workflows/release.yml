@@ -64,4 +64,4 @@ jobs:
           echo
           echo "Open a 'Request Plugin Registration / Update' issue with the release URL:"
           echo "  https://github.com/HiroYokoyama/moleditpy-plugins/issues/new/choose"
-          echo "  asset: multiwfn_wrapper_$VERSION.zip"
+          echo "  asset: multiwfn_console_$VERSION.zip"
