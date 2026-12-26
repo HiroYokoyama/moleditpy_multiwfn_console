@@ -287,6 +287,7 @@ def test_opens_on_a_host_without_the_version_property(qapp, monkeypatch):
         get_window=windows.get,
         register_window=windows.__setitem__,
         get_main_window=lambda: None,
+        get_current_file=lambda: None,
     )
     plugin.initialize(context)
     actions["Multiwfn Console..."]()
@@ -294,3 +295,39 @@ def test_opens_on_a_host_without_the_version_property(qapp, monkeypatch):
     assert dialog._versions[1] == "MoleditPy: before 5.2"
     dialog.close()
     dialog.deleteLater()
+
+
+@pytest.mark.parametrize(
+    "name, taken",
+    [("a.wfn", True), ("A.FCHK", True), ("a.molden.input", True), ("a.pmeprj", False)],
+)
+def test_file_open_in_the_app_fills_an_empty_input(dialog, tmp_path, name, taken):
+    current = tmp_path / name
+    current.write_text("x")
+    dialog._current_file = lambda: str(current)
+    chosen = dialog.input_edit.text()
+    dialog.show()
+    assert dialog.input_edit.text() == chosen
+    dialog.hide()
+    dialog.input_edit.clear()
+    dialog.show()
+    assert dialog.input_edit.text() == (str(current) if taken else "")
+
+
+def test_filled_input_is_read(qapp, dialog):
+    path = dialog.input_edit.text()
+    dialog.input_edit.clear()
+    dialog.prober.cancel()
+    dialog.tree.clear()
+    dialog._source = None
+    dialog._current_file = lambda: path
+    dialog.show()
+    wait(qapp, lambda: dialog.tree.topLevelItemCount() == 7)
+
+
+def test_missing_current_file_is_ignored(dialog, tmp_path):
+    dialog.input_edit.clear()
+    for path in (None, "", str(tmp_path / "gone.wfn")):
+        dialog._current_file = lambda path=path: path
+        dialog.use_current_file()
+        assert dialog.input_edit.text() == ""
