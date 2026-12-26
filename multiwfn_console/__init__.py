@@ -10,7 +10,7 @@ import os
 import shutil
 
 PLUGIN_NAME = "Multiwfn Console"
-PLUGIN_VERSION = "0.1.2"
+PLUGIN_VERSION = "0.1.3"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Browse the menus of your installed Multiwfn as a tree, run it in a console, "

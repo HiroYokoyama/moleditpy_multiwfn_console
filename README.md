@@ -39,8 +39,9 @@ Get it from **Plugin > Plugin Installer** in MoleditPy, or unpack the ZIP of the
   `multiwfn_console.log`. The log records the versions, the command and everything typed and
   printed. If Multiwfn crashes, MoleditPy keeps running and these files stay; they may be
   incomplete.
-- Most of Multiwfn's own windows are suppressed. MoleditPy stays usable while one is open.
-  Leave it with its RETURN button: closing it with X ends Multiwfn.
+- Multiwfn's own windows are shown. **Suppress most Multiwfn windows** holds back most of them.
+  MoleditPy stays usable while one is open. Leave it with its RETURN button: closing it with X
+  ends Multiwfn.
 - Recipes and paths are stored in `settings.json`, which the Plugin Installer keeps when it
   updates the plugin. Menus are not stored.
 

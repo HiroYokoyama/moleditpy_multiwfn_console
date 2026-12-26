@@ -267,6 +267,13 @@ def test_open_goes_through_the_host():
     assert calls == ["a.cub"]
 
 
+@pytest.mark.parametrize("stored, shown", [({}, False), ({"silent": True}, True)])
+def test_windows_are_suppressed_only_on_request(qapp, stored, shown):
+    dlg = MultiwfnDialog(settings=stored)
+    assert dlg.silent_check.isChecked() is shown
+    dlg.deleteLater()
+
+
 @pytest.mark.parametrize("silent", [True, False])
 def test_window_hint(qapp, dialog, silent):
     dialog.silent_check.setChecked(silent)

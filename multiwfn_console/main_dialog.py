@@ -302,7 +302,7 @@ class MultiwfnDialog(QDialog):
             widget.blockSignals(True)
         self.exe_edit.setText(str(self.settings.get("executable", "")))
         self.output_edit.setText(str(self.settings.get("output_folder", "")))
-        self.silent_check.setChecked(bool(self.settings.get("silent", True)))
+        self.silent_check.setChecked(bool(self.settings.get("silent", False)))
         self.threads_spin.setValue(_as_int(self.settings.get("threads"), 0))
         self.timeout_spin.setValue(_as_int(self.settings.get("menu_timeout"), 20))
         for widget in widgets:
