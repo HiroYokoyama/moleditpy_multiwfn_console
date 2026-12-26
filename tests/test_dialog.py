@@ -1,0 +1,164 @@
+import json
+import os
+import sys
+import time
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QInputDialog, QMessageBox  # noqa: E402
+
+import multiwfn_wrapper as plugin  # noqa: E402
+from multiwfn_wrapper.main_dialog import ROLE, MultiwfnDialog  # noqa: E402
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_multiwfn.py")
+
+
+def wait(qapp, condition, seconds=20):
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        qapp.processEvents()
+        time.sleep(0.005)
+    assert condition()
+
+
+@pytest.fixture
+def dialog(qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        MultiwfnDialog, "_command", lambda self: [sys.executable, SCRIPT]
+    )
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
+    )
+    source = tmp_path / "in.xyz"
+    source.write_text("1\n\nO 0 0 0\n")
+    path = str(tmp_path / "settings.json")
+    opened = []
+    dlg = MultiwfnDialog(
+        settings={"output_folder": str(tmp_path / "out")},
+        save_settings=lambda s: plugin.save_settings(s, path),
+        can_open=lambda p: p.endswith(".cub"),
+        open_file=opened.append,
+    )
+    dlg.opened, dlg.settings_path = opened, path
+    dlg.input_edit.setText(str(source))
+    dlg.read_menus()
+    wait(qapp, lambda: dlg.tree.topLevelItemCount() == 6)
+    yield dlg
+    dlg.close()
+    dlg.deleteLater()
+
+
+def option(parent, label):
+    count = parent.childCount()
+    return next(
+        c for c in map(parent.child, range(count)) if c.data(0, ROLE)["label"] == label
+    )
+
+
+def expand(qapp, dlg, item):
+    item.setExpanded(True)
+    dlg._on_expanded(item) if not item.data(0, ROLE)["probing"] else None
+    wait(qapp, lambda: not item.data(0, ROLE)["probing"])
+
+
+def test_tree_is_read_on_demand(qapp, dialog):
+    root = dialog.tree.invisibleRootItem()
+    surface = option(root, "Surface tools")
+    assert surface.childCount() == 0
+    expand(qapp, dialog, surface)
+    assert surface.childCount() == 4
+    needs = option(root, "Needs orbitals")
+    expand(qapp, dialog, needs)
+    assert needs.text(1) == "not available for this file"
+    crash = option(root, "Crash now")
+    expand(qapp, dialog, crash)
+    assert crash.text(1) == "crashed"
+    assert not crash.isExpanded()
+
+
+def test_run_save_and_replay(qapp, dialog, monkeypatch):
+    surface = option(dialog.tree.invisibleRootItem(), "Surface tools")
+    expand(qapp, dialog, surface)
+    dialog.run_item(option(surface, "Write surface"))
+    wait(qapp, lambda: dialog.output_list.count() == 1 or len(dialog.steps) == 2)
+    dialog.finish_session()
+    wait(qapp, lambda: not dialog._running())
+    assert dialog.output_list.item(0).text() == "surf.cub"
+    dialog.output_list.setCurrentRow(0)
+    assert dialog.open_button.isEnabled()
+    dialog.open_output()
+    assert dialog.opened == [os.path.join(dialog.run_dir, "surf.cub")]
+
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("surface", True))
+    dialog.save_recipe()
+    with open(dialog.settings_path, encoding="utf-8") as handle:
+        saved = json.load(handle)
+    assert [s["item"] for s in saved["recipes"]["surface"]] == [
+        "Surface tools",
+        "Write surface",
+    ]
+    assert "Values at a point" not in json.dumps(saved)  # menus are not cached
+
+    first = dialog.run_dir
+    dialog.run_recipe()
+    wait(qapp, lambda: len(dialog.steps) == 2)
+    assert dialog.run_dir != first
+
+
+def test_crash_leaves_the_window_usable(qapp, dialog):
+    dialog.run_item(option(dialog.tree.invisibleRootItem(), "Crash now"))
+    wait(qapp, lambda: dialog._outcome == "crash")
+    assert dialog.output_list.item(0).text() == "partial.cub"
+    assert "incomplete" in dialog.output_note.text()
+    assert dialog.start_button.isEnabled()
+    assert dialog.start_session([])
+
+
+def test_close_stops_multiwfn(qapp, dialog):
+    dialog.start_session([])
+    wait(qapp, lambda: "Main menu" in dialog.console.toPlainText())
+    dialog.close()
+    assert not dialog._running()
+
+
+def test_changed_input_reads_the_menus_again(qapp, dialog):
+    old = dialog._generation
+    with open(dialog.input_edit.text(), "a") as handle:
+        handle.write("\n\n")
+    option(dialog.tree.invisibleRootItem(), "Surface tools").setExpanded(True)
+    wait(
+        qapp, lambda: dialog._generation > old and dialog.tree.topLevelItemCount() == 6
+    )
+
+
+def test_filter(qapp, dialog):
+    dialog.filter_edit.setText("surf")
+    root = dialog.tree.invisibleRootItem()
+    shown = [
+        root.child(i).data(0, ROLE)["label"]
+        for i in range(6)
+        if not root.child(i).isHidden()
+    ]
+    assert shown == ["Surface tools"]
+
+
+def test_damaged_settings(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text("{broken")
+    assert plugin.load_settings(str(path)) == {}
+
+
+def test_open_goes_through_the_host():
+    from types import SimpleNamespace
+
+    calls = []
+    host = SimpleNamespace(
+        plugin_manager=SimpleNamespace(file_openers={".cub": []}),
+        init_manager=SimpleNamespace(load_command_line_file=calls.append),
+    )
+    assert plugin.can_open(host, "a.CUB") and plugin.can_open(host, "a.xyz")
+    assert not plugin.can_open(host, "a.txt")
+    plugin.open_in_app(host, "a.cub")
+    assert calls == ["a.cub"]

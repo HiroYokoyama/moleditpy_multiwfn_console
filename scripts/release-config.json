@@ -1,0 +1,19 @@
+{
+  "source": "multiwfn_wrapper/__init__.py",
+  "title": "Multiwfn Wrapper",
+  "package": "multiwfn_wrapper",
+  "archive": "multiwfn_wrapper_{version}.zip",
+  "assets": [
+    "multiwfn_wrapper_{version}.zip"
+  ],
+  "include": [
+    "README.md",
+    "LICENSE",
+    "COPYING",
+    "LICENSING.md"
+  ],
+  "exclude": [
+    "*/__pycache__/*",
+    "*/.git/*"
+  ]
+}
